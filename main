@@ -1,0 +1,140 @@
+# ============================================================
+# Social Media Profile Finder
+# Run this in Google Colab
+# ============================================================
+
+# ── Install dependencies ──────────────────────────────────
+!pip install requests colorama -q
+
+import requests
+from colorama import Fore, Style, init
+import time
+import urllib.parse
+
+init(autoreset=True)
+
+# ── Platform definitions ──────────────────────────────────
+# Each entry: (Display Name, URL template, expected status for "found")
+PLATFORMS = {
+    "Twitter/X":    ("https://twitter.com/{}", 200),
+    "Instagram":    ("https://www.instagram.com/{}/", 200),
+    "TikTok":       ("https://www.tiktok.com/@{}", 200),
+    "GitHub":       ("https://github.com/{}", 200),
+    "Reddit":       ("https://www.reddit.com/user/{}", 200),
+    "Pinterest":    ("https://www.pinterest.com/{}/", 200),
+    "Twitch":       ("https://www.twitch.tv/{}", 200),
+    "YouTube":      ("https://www.youtube.com/@{}", 200),
+    "LinkedIn":     ("https://www.linkedin.com/in/{}/", 200),
+    "Snapchat":     ("https://www.snapchat.com/add/{}", 200),
+    "Tumblr":       ("https://{}.tumblr.com", 200),
+    "Medium":       ("https://medium.com/@{}", 200),
+    "Spotify":      ("https://open.spotify.com/user/{}", 200),
+    "SoundCloud":   ("https://soundcloud.com/{}", 200),
+    "Behance":      ("https://www.behance.net/{}", 200),
+    "Dribbble":     ("https://dribbble.com/{}", 200),
+    "Dev.to":       ("https://dev.to/{}", 200),
+    "Kaggle":       ("https://www.kaggle.com/{}", 200),
+    "HackerNews":   ("https://news.ycombinator.com/user?id={}", 200),
+    "ProductHunt":  ("https://www.producthunt.com/@{}", 200),
+}
+
+HEADERS = {
+    "User-Agent": (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+        "AppleWebKit/537.36 (KHTML, like Gecko) "
+        "Chrome/120.0.0.0 Safari/537.36"
+    )
+}
+
+# ── Core checker ─────────────────────────────────────────
+def check_platform(platform_name, url_template, expected_status, username):
+    url = url_template.format(username)
+    try:
+        resp = requests.get(url, headers=HEADERS, timeout=8, allow_redirects=True)
+        found = resp.status_code == expected_status
+
+        # Extra false-positive guard for Reddit & a few others
+        if found and platform_name == "Reddit":
+            found = "page not found" not in resp.text.lower()
+
+        return found, url, resp.status_code
+    except requests.exceptions.Timeout:
+        return None, url, "Timeout"
+    except requests.exceptions.ConnectionError:
+        return None, url, "Connection Error"
+    except Exception as e:
+        return None, url, str(e)
+
+# ── Main search ───────────────────────────────────────────
+def search_social_media(username: str):
+    username = username.strip()
+    print(f"\n{'='*55}")
+    print(f"  🔍  Searching for: {Fore.CYAN}{username}{Style.RESET_ALL}")
+    print(f"{'='*55}\n")
+
+    found_profiles = []
+    not_found      = []
+    errors         = []
+
+    for platform, (url_template, expected_status) in PLATFORMS.items():
+        found, url, status = check_platform(platform, url_template, expected_status, username)
+        time.sleep(0.3)  # be polite to servers
+
+        if found is True:
+            print(f"  {Fore.GREEN}[✓] {platform:<15}{Style.RESET_ALL} → {url}")
+            found_profiles.append((platform, url))
+        elif found is False:
+            print(f"  {Fore.RED}[✗] {platform:<15}{Style.RESET_ALL} (not found)")
+            not_found.append(platform)
+        else:
+            print(f"  {Fore.YELLOW}[?] {platform:<15}{Style.RESET_ALL} ({status})")
+            errors.append((platform, status))
+
+    # ── Summary ───────────────────────────────────────────
+    print(f"\n{'='*55}")
+    print(f"  📊  Results for '{username}'")
+    print(f"{'='*55}")
+    print(f"  {Fore.GREEN}Found   : {len(found_profiles)}{Style.RESET_ALL}")
+    print(f"  {Fore.RED}Missing : {len(not_found)}{Style.RESET_ALL}")
+    print(f"  {Fore.YELLOW}Errors  : {len(errors)}{Style.RESET_ALL}")
+
+    if found_profiles:
+        print(f"\n  {Fore.GREEN}✅  Confirmed profiles:{Style.RESET_ALL}")
+        for platform, url in found_profiles:
+            print(f"     • {platform}: {url}")
+
+    print()
+    return found_profiles
+
+# ── Google Search fallback (by full name) ─────────────────
+def google_search_by_name(full_name: str):
+    """
+    Opens Google search URLs in your browser for each platform.
+    Useful when you have a full name instead of a username.
+    """
+    platforms_query = (
+        "site:twitter.com OR site:instagram.com OR site:linkedin.com "
+        "OR site:facebook.com OR site:tiktok.com OR site:reddit.com"
+    )
+    query   = f'"{full_name}" {platforms_query}'
+    encoded = urllib.parse.quote(query)
+    url     = f"https://www.google.com/search?q={encoded}"
+
+    print(f"\n  🌐 Google search URL for '{full_name}':")
+    print(f"  {Fore.CYAN}{url}{Style.RESET_ALL}")
+    print("  (Copy-paste this into your browser)\n")
+    return url
+
+# ══════════════════════════════════════════════════════════
+#  RUN IT
+# ══════════════════════════════════════════════════════════
+
+# ── Option 1: Search by USERNAME (most reliable) ──────────
+username = input("Enter username to search: ").strip()
+results  = search_social_media(username)
+
+# ── Option 2: Search by FULL NAME via Google ─────────────
+print("\n" + "─"*55)
+full_name = input("Enter full name for Google search (or press Enter to skip): ").strip()
+if full_name:
+    google_search_by_name(full_name)
